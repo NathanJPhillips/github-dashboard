@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/css/bootstrap-theme.min.css" integrity="sha384-rHyoN1iRsVXV4nD0JutlnGaslCJuC7uwjduW9SVrLvRYooPp2bWYgmgJQIXwl/Sp" crossorigin="anonymous">
     <link rel="stylesheet" type="text/css" href="diffblue.css" />
   </head>
-  <body data-bind="with: searchResults, css: { disaster: !travisBuild.lastCompleteBuildPassed() }">
+  <body data-bind="with: searchResults">
     <div data-bind="visible: uninitialised">
       <p class="loadingWaiter">Loading...</p>
     </div>
@@ -215,20 +215,35 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/lodash.js/4.17.3/lodash.min.js"></script>
     <script src="GitHub-utils.js"></script>
     <script src="SearchResults.js"></script>
-    <script src="TravisBuilds.js"></script>
     <script>
-      var viewModel =
-        {
-          searchResults: new SearchResults(),
-          travisBuild: new TravisBuilds("diffblue/quality-assurance", "master")
-        };
       $(function () {
-        viewModel.searchResults.load();
-        viewModel.travisBuild.load();
+        var urlParams = new URLSearchParams(window.location.search);
+        var org = urlParams.get('org') || 'NathanJPhillips';
+
+        // Update page title with organization name
+        document.title = org + ' GitHub Dashboard';
+
+        var viewModel =
+        {
+          searchResults: new SearchResults(org)
+        };
+
+        // Load data and save org to history only after first successful API call
+        viewModel.searchResults.load(function() {
+          // Only save to recent history if the API call succeeded
+          if (org) {
+            var recentOrgs = JSON.parse(localStorage.getItem('recentOrgs') || '[]');
+            recentOrgs = recentOrgs.filter(function(o) { return o !== org; });
+            recentOrgs.unshift(org);
+            recentOrgs = recentOrgs.slice(0, 10);
+            localStorage.setItem('recentOrgs', JSON.stringify(recentOrgs));
+          }
+        });
+
         ko.applyBindings(viewModel);
       });
     </script>
-    <script src="CheckForUpdates.js"></script>
+    <!-- <script src="CheckForUpdates.js"></script> -->
     <script src="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/js/bootstrap.min.js" integrity="sha384-Tc5IQib027qvyjSMfHjOMaLkfuWVxZxUPnCJA7l2mCWNIpG9mGCD8wGNIcPD7Txa" crossorigin="anonymous"></script>
   </body>
 </html>

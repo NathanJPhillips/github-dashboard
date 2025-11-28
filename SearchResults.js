@@ -22,7 +22,7 @@ var msInADay = 1000 * 60 * 60 * 24,
   msInAWeek = msInADay * 7,
   msInAYear = msInADay * 365.25;
 
-function SearchResults() {
+function SearchResults(org) {
   var self = this;
 
   self.pullRequests =
@@ -106,15 +106,21 @@ function SearchResults() {
   self.uninitialised = ko.pureComputed(function () { return self.pullRequests().length == 0; });
 
 
-  function loadAllPages(query, onComplete) {
+  function loadAllPages(query, onComplete, onFirstSuccess) {
     var totalCount;
     var pullRequests = [];
+    var firstRequestSucceeded = false;
     // Function to load a page of results
     function getPage(uri) {
       self.activeRequests(self.activeRequests() + 1);
       $.getJSON(uri, function (data, textStatus, jqXHR) {
         self.errorMessage(null);
         totalCount = data.total_count;
+        // Call onFirstSuccess callback after first successful request
+        if (!firstRequestSucceeded && onFirstSuccess) {
+          firstRequestSucceeded = true;
+          onFirstSuccess();
+        }
         // Add the pull requests to the existing cache
         pullRequests = pullRequests.concat(data.items);
         // Get the link to the next page of results
@@ -125,8 +131,11 @@ function SearchResults() {
         var nextLinks = linksHeader.split(",").filter(function (link) { return link.endsWith(nextLinkSuffix); });
         if (nextLinks.length > 0) {
           var nextLink = nextLinks[0];
-          nextLink = nextLink.substring(1, nextLink.length - nextLinkSuffix.length - 1);
-          getPage(nextLink);
+          // Extract URL from <URL>; rel="next" format
+          var match = nextLink.match(/<([^>]+)>/);
+          if (match) {
+            getPage(match[1]);
+          }
         } else if (onComplete)
           onComplete(pullRequests, totalCount);
       })
@@ -149,7 +158,7 @@ function SearchResults() {
     getPage("https://api.github.com/search/issues?q=" + encodeURIComponent(query) + "&sort=updated&order=asc&per_page=100");
   }
 
-  var baseQuery = "user:diffblue type:pr";
+  var baseQuery = "user:" + org + " type:pr";
 
   function processSearchResults(pullRequestCache, onComplete) {
     // Don't retrieve more search results if already have as many as totalCount
@@ -190,12 +199,12 @@ function SearchResults() {
 
   var totalCount;
 
-  self.load = function () {
+  self.load = function (onFirstSuccess) {
     // Load the first set of pages
     loadAllPages(baseQuery, function (prs, count) {
       totalCount = count;
       processSearchResults(prs, function () { setInterval(self.update, 60 * 1000); });
-    });
+    }, onFirstSuccess);
   };
 
   self.update = function (onComplete) {
